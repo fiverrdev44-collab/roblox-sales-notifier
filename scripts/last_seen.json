@@ -882,13 +882,7 @@
       "33ee021b-17a0-44e2-9608-11db339cd250"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "851c893b-7300-4aae-ad53-1b6fceb4fda7": {
-        "status": "unconfirmed",
-        "created": "2026-12-04T04:02:52.983Z",
-        "attempt_id": "f5a2f68be2394d3bba6508ce87e2ef44"
-      }
-    }
+    "delivery_issues": {}
   },
   "470988244": {
     "tokens": [
