@@ -1,6 +1,7 @@
 {
   "181575178": {
     "tokens": [
+      "071dd9b6-8d8c-4d25-ab56-c4a18bc5abc7",
       "a5fe3698-14a7-40eb-aa90-8b8e33d82b81",
       "fa7f8538-3dd8-4063-900a-fdb305740320",
       "c3bad4bb-ef8f-4f0f-b871-848695d11357",
@@ -598,7 +599,13 @@
       "3e4c6812-f149-4923-8680-ec32fc0b6488"
     ],
     "seeded": true,
-    "delivery_issues": {}
+    "delivery_issues": {
+      "071dd9b6-8d8c-4d25-ab56-c4a18bc5abc7": {
+        "status": "unconfirmed",
+        "created": "2026-12-05T11:48:28.104Z",
+        "attempt_id": "307303dff70745cc8ed44311c3d03d5a"
+      }
+    }
   },
   "376787388": {
     "tokens": [
