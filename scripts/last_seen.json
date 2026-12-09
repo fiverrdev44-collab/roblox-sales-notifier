@@ -613,13 +613,7 @@
       "3e4c6812-f149-4923-8680-ec32fc0b6488"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "6d7c3003-dd44-4c81-824c-bb725595a2c8": {
-        "status": "unconfirmed",
-        "created": "2026-12-09T13:04:27.925Z",
-        "attempt_id": "84d5adf5cb7c46d8a617a2e5160907e3"
-      }
-    }
+    "delivery_issues": {}
   },
   "376787388": {
     "tokens": [
