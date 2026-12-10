@@ -912,13 +912,7 @@
       "33ee021b-17a0-44e2-9608-11db339cd250"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "689c25d3-7bff-44fc-a6fb-3cd9d55a6f18": {
-        "status": "unconfirmed",
-        "created": "2026-12-10T03:48:36.398Z",
-        "attempt_id": "b11575aca82f4735aab148581ceb4726"
-      }
-    }
+    "delivery_issues": {}
   },
   "470988244": {
     "tokens": [
