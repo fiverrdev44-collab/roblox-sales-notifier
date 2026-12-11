@@ -981,13 +981,7 @@
       "97caa17d-842d-4d13-a30f-ae64be2fe1ab"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "50511cc7-b11a-4db1-9481-1826f76580fd": {
-        "status": "unconfirmed",
-        "created": "2026-12-11T18:29:03.734Z",
-        "attempt_id": "465b462db1e9489ca3c5e340e402ed7b"
-      }
-    }
+    "delivery_issues": {}
   },
   "_meta": {
     "last_auth_alert": 1792851021.003608
