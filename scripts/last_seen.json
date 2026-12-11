@@ -987,6 +987,7 @@
   },
   "852118640": {
     "tokens": [
+      "e5bb6ebf-2cba-4096-9041-e3e2497dfd5b",
       "55554429-6880-44ae-9231-1547df700f4e",
       "3b53a161-f7ac-41b3-8cab-0da71d596f13",
       "4cb75124-9f4d-4087-98f2-fe19b525d0c6",
@@ -1165,6 +1166,12 @@
       "d0b1fc0c-7c0b-48a3-92a5-61fdfb9f951f"
     ],
     "seeded": true,
-    "delivery_issues": {}
+    "delivery_issues": {
+      "e5bb6ebf-2cba-4096-9041-e3e2497dfd5b": {
+        "status": "unconfirmed",
+        "created": "2026-12-11T00:47:59.737Z",
+        "attempt_id": "4b2cf5cd7d884c1881366bbb41adec83"
+      }
+    }
   }
 }
