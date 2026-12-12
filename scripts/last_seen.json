@@ -1200,12 +1200,6 @@
       "d0b1fc0c-7c0b-48a3-92a5-61fdfb9f951f"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "14baf7e4-922e-4171-87c8-8b949b4ba195": {
-        "status": "unconfirmed",
-        "created": "2026-12-12T23:02:28.722Z",
-        "attempt_id": "e2565cad4bc7456d936fbd7e69d18203"
-      }
-    }
+    "delivery_issues": {}
   }
 }
