@@ -931,13 +931,7 @@
       "33ee021b-17a0-44e2-9608-11db339cd250"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "06749907-5491-4a3e-8951-4f2a474dd4e7": {
-        "status": "unconfirmed",
-        "created": "2026-12-13T21:32:57.799Z",
-        "attempt_id": "0586fc961d6842758353d1be6dff449c"
-      }
-    }
+    "delivery_issues": {}
   },
   "470988244": {
     "tokens": [
