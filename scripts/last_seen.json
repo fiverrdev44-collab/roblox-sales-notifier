@@ -1223,12 +1223,6 @@
       "d0b1fc0c-7c0b-48a3-92a5-61fdfb9f951f"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "003c43ff-241a-4f20-ae75-d040166c18ed": {
-        "status": "unconfirmed",
-        "created": "2026-12-14T00:22:33.236Z",
-        "attempt_id": "c59f917b2e684006a75bf93f1f30aeea"
-      }
-    }
+    "delivery_issues": {}
   }
 }
