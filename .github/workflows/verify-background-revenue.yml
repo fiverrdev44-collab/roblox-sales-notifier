@@ -31,7 +31,19 @@ jobs:
           group_cookie = os.environ["ROBLOX_COOKIE"].strip().strip('"').strip("'")
           with requests.Session() as s:
               s.cookies.set(".ROBLOSECURITY", group_cookie, domain=".roblox.com", secure=True)
+              identity_response = s.get("https://users.roblox.com/v1/users/authenticated", timeout=15, allow_redirects=False)
+              group_identity = identity_response.json() if identity_response.status_code == 200 else {}
               sales = notifier.fetch_transactions(s, group)
+          with requests.Session() as s:
+              s.cookies.set(".ROBLOSECURITY", master_cookie.strip('"').strip("'"), domain=".roblox.com", secure=True)
+              identity_response = s.get("https://users.roblox.com/v1/users/authenticated", timeout=15, allow_redirects=False)
+              print("Master auth status:", identity_response.status_code)
+              if identity_response.status_code == 200:
+                  identity = identity_response.json()
+                  print("Username is MasterSai:", str(identity.get("name", "")).casefold() == "mastersai")
+                  print("Display name is MasterSai:", str(identity.get("displayName", "")).casefold() == "mastersai")
+                  print("User ID is positive integer:", type(identity.get("id")) is int and identity["id"] > 0)
+                  print("Same account as the existing group cookie:", identity.get("id") == group_identity.get("id"))
           print("Group sale records retrieved:", len(sales))
           original = requests.Session.get
           def observe(self, url, *args, **kwargs):
