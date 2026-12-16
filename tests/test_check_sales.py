@@ -36,6 +36,98 @@ def response(status=200, **body):
     return Mock(status_code=status, json=Mock(return_value=body))
 
 
+def payout(token=None, amount=24, created="2026-11-11T20:50:00Z", payout_id=888, **updates):
+    row = {
+        "id": payout_id,
+        "purchaseToken": token,
+        "created": created,
+        "agent": {"id": int(GROUP_ID), "name": "/Background Check", "type": "Group"},
+        "details": {"type": "GroupRevenuePayout"},
+        "currency": {"amount": amount, "type": "Robux"},
+        "isPending": True,
+    }
+    row.update(updates)
+    return row
+
+
+class RevenueReconciliationTests(unittest.TestCase):
+    def test_inverse_floor_rounding(self):
+        self.assertEqual(notifier.revenue_candidates(24, 0), [60])
+        self.assertEqual(notifier.revenue_candidates(24, 1), [61, 62])
+        self.assertEqual(notifier.revenue_candidates(18, 0), [45])
+        self.assertEqual(notifier.revenue_candidates(0, 2), [])
+        for total in range(1, 1001):
+            member = total * 40 // 100
+            remainder = total - member - total * 60 // 100
+            self.assertIn(total, notifier.revenue_candidates(member, remainder))
+
+    def test_exact_purchase_token_shows_combined_net(self):
+        sale = transaction(currency={"amount": 0})
+        self.assertEqual(notifier.reconcile_revenues([sale], [payout("purchase-1")], GROUP_ID),
+                         {"purchase-1": "60 R$"})
+
+    def test_pending_timestamp_only_is_marked_inferred(self):
+        sale = transaction(currency={"amount": 0})
+        self.assertEqual(notifier.reconcile_revenues([sale], [payout()], GROUP_ID),
+                         {"purchase-1": "≈60 R$"})
+
+    def test_regional_sale_uses_real_payout_not_global_price(self):
+        sale = transaction(currency={"amount": 0})
+        self.assertEqual(notifier.reconcile_revenues([sale], [payout("purchase-1", 18)], GROUP_ID),
+                         {"purchase-1": "45 R$"})
+
+    def test_rounding_ambiguity_shows_range_not_guess(self):
+        sale = transaction(currency={"amount": 1})
+        self.assertEqual(notifier.reconcile_revenues([sale], [payout("purchase-1")], GROUP_ID),
+                         {"purchase-1": "61–62 R$ (rounding)"})
+
+    def test_timestamp_collisions_rejected_in_both_directions(self):
+        sale1 = transaction("one", currency={"amount": 0})
+        sale2 = transaction("two", currency={"amount": 0})
+        self.assertEqual(notifier.reconcile_revenues([sale1, sale2], [payout()], GROUP_ID), {})
+        self.assertEqual(notifier.reconcile_revenues([sale1], [payout(), payout(payout_id=889)], GROUP_ID), {})
+
+    def test_explicit_tokens_disambiguate_same_time_sales(self):
+        sale1 = transaction("one", currency={"amount": 0})
+        sale2 = transaction("two", currency={"amount": 0})
+        self.assertEqual(notifier.reconcile_revenues(
+            [sale1, sale2], [payout("two", 18), payout("one", 24, payout_id=889)], GROUP_ID),
+            {"one": "60 R$", "two": "45 R$"})
+
+    def test_pending_timestamp_ignores_manual_or_wrong_group_payouts(self):
+        sale = transaction(currency={"amount": 0})
+        for row in (payout(isPending=False), payout(agent={"id": 42, "type": "Group"}),
+                    payout(agent={"id": int(GROUP_ID), "type": "User"}),
+                    payout(created="2026-11-11T20:50:03Z"), payout("different")):
+            with self.subTest(row=row):
+                self.assertEqual(notifier.reconcile_revenues([sale], [row], GROUP_ID), {})
+
+    def test_payout_history_pagination_duplicate_does_not_create_ambiguity(self):
+        sale = transaction(currency={"amount": 0})
+        row = payout()
+        self.assertEqual(notifier.reconcile_revenues([sale], [row, row], GROUP_ID),
+                         {"purchase-1": "≈60 R$"})
+
+    def test_fetch_only_authenticated_mastersai_and_matching_group(self):
+        wrong = Mock()
+        wrong.get.return_value = response(200, name="cxj4ranzr3", id=123)
+        with patch.object(notifier.requests, "Session") as factory:
+            factory.return_value.__enter__.return_value = wrong
+            self.assertIsNone(notifier.fetch_master_payouts("example", int(GROUP_ID), []))
+            self.assertEqual(wrong.get.call_count, 1)
+        session = Mock()
+        session.get.side_effect = [
+            response(200, name="MasterSai", id=456),
+            response(200, data=[payout(), payout(agent={"id": 42, "type": "Group"})], nextPageCursor=None),
+        ]
+        with patch.object(notifier.requests, "Session") as factory:
+            factory.return_value.__enter__.return_value = session
+            self.assertEqual(notifier.fetch_master_payouts("example", int(GROUP_ID), []), [payout()])
+            self.assertEqual(session.get.call_args.args[0], "https://economy.roblox.com/v2/users/456/transactions")
+            self.assertEqual(session.get.call_args.kwargs["params"]["transactionType"], "GroupPayout")
+            self.assertFalse(session.get.call_args.kwargs["allow_redirects"])
+
+
 class DeliveryTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -49,6 +141,35 @@ class DeliveryTests(unittest.TestCase):
 
     def process(self, state, transactions):
         return notifier.process_transactions(state, "/Background Check", CONFIG, transactions)
+
+    def test_reconciled_message_contains_only_total_revenue(self):
+        config = dict(notifier.GROUPS["/Background Check"], webhook=CONFIG["webhook"])
+        state = ledger()
+        self.assertEqual(notifier.process_transactions(
+            state, "/Background Check", config,
+            [transaction(currency={"amount": 0})], payout_rows=[payout("purchase-1")]), 1)
+        fields = self.post.call_args.kwargs["json"]["embeds"][0]["fields"]
+        self.assertEqual({f["name"]: f["value"] for f in fields}["Revenue"], "60 R$")
+        self.assertEqual({f["name"] for f in fields}, {"Item", "Type", "Revenue", "Buyer"})
+        saved = self.path.read_text()
+        self.assertNotIn("60 R$", saved)
+        self.assertNotIn("24 R$", saved)
+
+    def test_recent_sale_waits_for_payout_then_posts_once(self):
+        config = dict(notifier.GROUPS["/Background Check"], webhook=CONFIG["webhook"])
+        state = ledger()
+        created = notifier.datetime.now(notifier.timezone.utc).isoformat()
+        sale = transaction(created=created, currency={"amount": 0})
+        self.assertEqual(notifier.process_transactions(
+            state, "/Background Check", config, [sale], payout_rows=[], await_payouts=True), 0)
+        self.post.assert_not_called()
+        self.assertEqual(notifier.process_transactions(
+            state, "/Background Check", config, [sale],
+            payout_rows=[payout("purchase-1", created=created)], await_payouts=True), 1)
+        self.post.assert_called_once()
+        self.assertEqual(notifier.process_transactions(
+            notifier.load_state(), "/Background Check", config, [sale],
+            payout_rows=[payout("purchase-1", created=created)], await_payouts=True), 0)
 
     def test_background_single_revenue_field_without_split_or_remainder(self):
         config = notifier.GROUPS["/Background Check"].copy()

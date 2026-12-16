@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import uuid
+from datetime import datetime, timezone
 import requests
 
 # ---------------------------------------------------------------------------
@@ -35,6 +36,7 @@ GROUPS = {
         "id": 852118640,
         # This group's sales API returns only the post-payout remainder.
         "recurring_payouts": True,
+        "master_share_percent": 40,
         "webhook": os.environ.get("WEBHOOK_BACKGROUND_CHECK", "").strip(),
         "gif": "https://i.imgur.com/0XCzCSl.png",
     },
@@ -208,6 +210,199 @@ def fetch_transactions(session: requests.Session, group_id: int) -> list:
     r.raise_for_status()
     return r.json().get("data", [])
 
+def transaction_time(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.astimezone(timezone.utc) if parsed.tzinfo is not None else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def purchase_token(row):
+    value = row.get("purchaseToken")
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def robux_amount(row):
+    currency = row.get("currency")
+    if not isinstance(currency, dict):
+        return None
+    amount = currency.get("amount")
+    kind = currency.get("type")
+    return amount if type(amount) is int and amount >= 0 and kind in (None, "Robux", 1) else None
+
+
+def payout_from_group(row, group_id):
+    agent = row.get("agent")
+    return (isinstance(agent, dict)
+            and str(agent.get("id")) == str(group_id)
+            and str(agent.get("type", "")).casefold() in ("group", "community")
+            and robux_amount(row) is not None)
+
+
+def fetch_master_payouts(cookie: str, group_id: int, transactions: list):
+    """Read only the authenticated MasterSai's own community payout records."""
+    if not cookie:
+        return None
+    cookie = cookie.strip()
+    if len(cookie) >= 2 and cookie[0] == cookie[-1] and cookie[0] in ("'", '"'):
+        cookie = cookie[1:-1].strip()
+    if not cookie:
+        return None
+    try:
+        with requests.Session() as session:
+            session.cookies.set(".ROBLOSECURITY", cookie, domain=".roblox.com", secure=True)
+            resp = session.get("https://users.roblox.com/v1/users/authenticated",
+                               timeout=15, allow_redirects=False)
+            if resp.status_code != 200:
+                print(f"[revenue] MasterSai authentication unavailable (HTTP {resp.status_code})")
+                return None
+            identity = resp.json()
+            if (not isinstance(identity, dict) or str(identity.get("name", "")).casefold() != "mastersai"
+                    or type(identity.get("id")) is not int or identity["id"] <= 0):
+                print("[revenue] Payout credential does not identify MasterSai; ignoring it")
+                return None
+            url = f"https://economy.roblox.com/v2/users/{identity['id']}/transactions"
+            times = [transaction_time(t.get("created")) for t in transactions if isinstance(t, dict)]
+            oldest_sale = min((t for t in times if t is not None), default=None)
+            cursor = None
+            seen_cursors = set()
+            payouts = []
+            for _ in range(3):  # Bound latency and API usage.
+                params = {"transactionType": "GroupPayout", "limit": 100}
+                if cursor:
+                    params["cursor"] = cursor
+                resp = session.get(url, params=params, timeout=15, allow_redirects=False)
+                if resp.status_code != 200:
+                    print(f"[revenue] Payout history unavailable (HTTP {resp.status_code})")
+                    return None
+                page = resp.json()
+                if not isinstance(page, dict) or not isinstance(page.get("data"), list):
+                    print("[revenue] Unexpected payout history response")
+                    return None
+                rows = [row for row in page["data"] if isinstance(row, dict)]
+                payouts.extend(row for row in rows if payout_from_group(row, group_id))
+                cursor = page.get("nextPageCursor")
+                page_times = [transaction_time(row.get("created")) for row in rows]
+                oldest_page = min((t for t in page_times if t is not None), default=None)
+                if (not isinstance(cursor, str) or not cursor or cursor in seen_cursors
+                        or (oldest_sale is not None and oldest_page is not None
+                            and (oldest_sale - oldest_page).total_seconds() > 2)):
+                    break
+                seen_cursors.add(cursor)
+            # Never print private payout values, raw records, or session cookies.
+            print(f"[revenue] Authorized group payout records available: {len(payouts)}")
+            return payouts
+    except (requests.RequestException, ValueError, TypeError, AttributeError, KeyError):
+        print("[revenue] Private payout lookup failed; sale checker remains active")
+        return None
+
+
+def revenue_candidates(master_amount, retained_amount, master_percent=40):
+    """Invert integer-rounded recurring payout math using the group's remainder."""
+    if (type(master_amount) is not int or master_amount < 0
+            or type(retained_amount) is not int or retained_amount < 0
+            or type(master_percent) is not int or not 1 <= master_percent <= 99):
+        return []
+    lo = (100 * master_amount + master_percent - 1) // master_percent
+    hi = (100 * (master_amount + 1) - 1) // master_percent
+    other_percent = 100 - master_percent
+    return [
+        total for total in range(lo, hi + 1)
+        if total - total * master_percent // 100 - total * other_percent // 100 == retained_amount
+    ]
+
+
+def reconcile_revenues(transactions, payout_rows, group_id, master_percent=40):
+    """Match records one-to-one: token first, then tightly bounded pending timestamps.
+
+    Only the in-memory result is sent to Discord; payout history is never saved.
+    Timestamp matches are marked approximate, and ambiguous rounding shows a range.
+    """
+    sales = {}
+    for row in transactions:
+        if isinstance(row, dict):
+            sales.setdefault(get_unique_transaction_token(row), row)
+    payouts = []
+    payout_ids = set()
+    for row in payout_rows or []:
+        if not isinstance(row, dict) or not payout_from_group(row, group_id):
+            continue
+        identity = row.get("id") or row.get("idHash")
+        if identity is not None:
+            identity = str(identity)
+            if identity in payout_ids:
+                continue
+            payout_ids.add(identity)
+        payouts.append(row)
+
+    matches = {}
+    used = set()
+    blocked_sales = set()
+    blocked_payouts = set()
+    sales_by_token = {}
+    payouts_by_token = {}
+    for key, row in sales.items():
+        token = purchase_token(row)
+        if token:
+            sales_by_token.setdefault(token, []).append(key)
+    for index, row in enumerate(payouts):
+        token = purchase_token(row)
+        if token:
+            payouts_by_token.setdefault(token, []).append(index)
+
+    for token in sales_by_token.keys() & payouts_by_token.keys():
+        keys = sales_by_token[token]
+        indices = payouts_by_token[token]
+        if len(keys) == 1 and len(indices) == 1:
+            matches[keys[0]] = (indices[0], True)
+            used.add(indices[0])
+        else:
+            # An ambiguous explicit token is not safe to match by time instead.
+            blocked_sales.update(keys)
+            blocked_payouts.update(indices)
+
+    # Pending recurring payouts can be correlated by time if Roblox omits a
+    # purchase token. Require a unique match in BOTH directions across all
+    # recent sales, including previously notified sales; never reuse a payout.
+    candidates = {}
+    reverse_candidates = {}
+    for key, sale in sales.items():
+        if key in matches or key in blocked_sales or sale.get("isPending") is not True:
+            continue
+        sale_time = transaction_time(sale.get("created"))
+        if sale_time is None:
+            continue
+        for index, payout in enumerate(payouts):
+            if index in used or index in blocked_payouts or payout.get("isPending") is not True:
+                continue
+            sale_token, payout_token = purchase_token(sale), purchase_token(payout)
+            if sale_token and payout_token and sale_token != payout_token:
+                continue
+            payout_time = transaction_time(payout.get("created"))
+            if payout_time is None or abs((sale_time - payout_time).total_seconds()) > 2:
+                continue
+            candidates.setdefault(key, []).append(index)
+            reverse_candidates.setdefault(index, []).append(key)
+    for key, indices in candidates.items():
+        if len(indices) == 1 and len(reverse_candidates[indices[0]]) == 1:
+            matches[key] = (indices[0], False)
+
+    result = {}
+    for key, (index, token_verified) in matches.items():
+        options = revenue_candidates(robux_amount(payouts[index]), robux_amount(sales[key]), master_percent)
+        if not options:
+            continue
+        if len(options) == 1:
+            prefix = "" if token_verified else "≈"
+            result[key] = f"{prefix}{options[0]:,} R$"
+        else:
+            result[key] = f"{options[0]:,}–{options[-1]:,} R$ (rounding)"
+    return result
+
+
 def parse_transaction(txn: dict) -> dict:
     details = txn.get("details", {}) or {}
     token = get_unique_transaction_token(txn)
@@ -230,8 +425,7 @@ def format_robux(amount) -> str:
 def revenue_fields(sale: dict, recurring_payouts: bool = False) -> list:
     # Never present the group's retained remainder as combined revenue.
     # The legacy sale API doesn't expose that amount when payouts are enabled.
-    amount = ("Pending verification" if recurring_payouts
-              else format_robux(sale.get("revenue")))
+    amount = (sale.get("reconciled_revenue") or "Pending verification") if recurring_payouts else format_robux(sale.get("revenue"))
     return [{"name": "Revenue", "value": amount, "inline": True}]
 
 
@@ -289,7 +483,8 @@ def post_to_discord(webhook_url: str, group_name: str, sale: dict, image_url: st
         raise DiscordUncertain(f"Unconfirmed Discord response: HTTP {resp.status_code}")
 
 
-def process_transactions(state: dict, group_name: str, cfg: dict, transactions: list) -> int:
+def process_transactions(state: dict, group_name: str, cfg: dict, transactions: list,
+                         payout_rows=None, await_payouts=False) -> int:
     group_id = str(cfg["id"])
     group = state.setdefault(group_id, {"tokens": [], "seeded": False})
     seen = set(group["tokens"])
@@ -303,12 +498,26 @@ def process_transactions(state: dict, group_name: str, cfg: dict, transactions: 
 
     if issues:
         print(f"::warning::Group {group_id} has {len(issues)} unconfirmed delivery attempt(s); not retrying")
+    reconciled = (reconcile_revenues(transactions, payout_rows, group_id,
+                                    cfg.get("master_share_percent", 40))
+                  if cfg.get("recurring_payouts") else {})
+    pending_count = len({get_unique_transaction_token(t) for t in transactions} - seen)
+    if cfg.get("recurring_payouts"):
+        print(f"[revenue] Reconciled {len(reconciled)} recent sales (values private)")
     posted = 0
     for txn in reversed(transactions):
         sale = parse_transaction(txn)
         token = sale["token"]
         if token in seen:
             continue
+        if cfg.get("recurring_payouts"):
+            sale["reconciled_revenue"] = reconciled.get(token)
+            created = transaction_time(sale.get("created"))
+            # Allow a brief API catch-up without risking a high-volume backlog.
+            if await_payouts and token not in reconciled and created is not None and pending_count < 80:
+                age = (datetime.now(timezone.utc) - created).total_seconds()
+                if 0 <= age < 600:
+                    continue
         # Reserve durably BEFORE the external side effect. A killed runner or
         # an ambiguous HTTP outcome leaves this token blocked on the next run.
         group["tokens"].insert(0, token)
@@ -336,8 +545,11 @@ def process_transactions(state: dict, group_name: str, cfg: dict, transactions: 
         issues.pop(token)
         persist_state(state)
         posted += 1
-        label = "group retained" if cfg.get("recurring_payouts", False) else "revenue"
-        print(f"[{group_name}] posted sale: {sale['item_name']} ({label}: {format_robux(sale['revenue'])})")
+        if cfg.get("recurring_payouts"):
+            status = "reconciled" if sale.get("reconciled_revenue") else "pending verification"
+            print(f"[{group_name}] posted sale: {sale['item_name']} (revenue {status})")
+        else:
+            print(f"[{group_name}] posted sale: {sale['item_name']} ({format_robux(sale['revenue'])})")
         time.sleep(0.5)
     return posted
 
@@ -397,7 +609,12 @@ def main() -> None:
 
         print(f"[{group_name}] fetched {len(raw_transactions)} transaction(s)")
 
-        total_posted += process_transactions(state, group_name, cfg, raw_transactions)
+        master_cookie = os.environ.get("ROBLOX_MASTER_COOKIE", "").strip() if cfg.get("recurring_payouts") else ""
+        payout_rows = fetch_master_payouts(master_cookie, int(group_id), raw_transactions) if master_cookie else None
+        if cfg.get("recurring_payouts") and not master_cookie:
+            print("[revenue] Optional ROBLOX_MASTER_COOKIE secret not configured; cannot reconcile")
+        total_posted += process_transactions(state, group_name, cfg, raw_transactions,
+                                             payout_rows=payout_rows, await_payouts=bool(master_cookie))
         time.sleep(3)
 
     if had_auth_error:

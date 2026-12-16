@@ -49,21 +49,37 @@ does not change or initiate those payouts. Roblox's group-sale
 `currency.amount` is the group-retained amount after recurring payouts, which
 can legitimately be 0 or 1 Robux. See [Roblox staff's confirmation](https://devforum.roblox.com/t/revenue-shows-0-1-robux-per-sale-in-groups-sales/4616202/5).
 
-Background Check messages show one Revenue field, representing the combined
-creator earnings, not the split or group-retained remainder. Until a
-verified pre-split amount is available, that field says Pending verification.
-No catalog price or assumed regional rate is used to invent revenue.
-Other groups retain their normal revenue field. If recurring payouts are
-disabled, remove the `recurring_payouts` flag from that group's configuration.
+Background Check messages show one Revenue field (combined creator earnings,
+after Marketplace fees). Set the optional GitHub Actions secret
+`ROBLOX_MASTER_COOKIE` to a valid session for **MasterSai**; keep the existing
+`ROBLOX_COOKIE` unchanged. A Roblox authentication cookie grants full
+account-level access: never post it in chat, commit it, or share it. Only use
+this secret if you trust the repo/workflow maintainers. The checker uses this
+session for read-only GET requests to the authenticated user's own history,
+validates the account name, and filters payouts by Background Check's group
+ID. No payout values, cookies, or payout records are written into this public
+repo or logged to Actions. Only the combined revenue goes to the existing
+Discord channel.
 
-For reconciliation, the creator's authorized Avatar Items analytics can
-report period/item-level revenue, and recipient-side My Transactions → Group
-Payouts can confirm released payouts. The personal transaction API only
-returns data for the authenticated user. Without a verified transaction-level
-link and payout amounts, do not assign those records to individual sales.
-The notifier currently authenticates with an existing maintenance account,
-not necessarily a payout recipient. Keep financial reconciliation data
-private; this repository is public. No new payout data is persisted here.
+The checker correlates a group sale with a single personal payout by
+purchase token when possible, or by a unique pending timestamp (within two
+seconds, marked approximate) when a token is absent. Conflicting tokens,
+ambiguous timestamp matches, and nonpending timestamp matches are rejected.
+A payout is never reused within the recent sale window. When the 40/60
+recurring split is still in effect, it inverts the two downward-rounded
+integer shares using the retained group remainder. For example, MasterSai's
+24 R$ plus zero retained implies a combined 60 R$ under this model.
+If the remainder allows multiple totals, the message shows a range instead
+of guessing. Marketplace regional prices and fees are already reflected in
+the actual earned payout, so listing price is never used. Update
+`master_share_percent` if the two-person split changes.
+
+New sales may be held briefly (up to ten minutes) to allow payout records to
+appear, except during a high-volume backlog. If no usable match or credential
+is available the notification still posts with Pending verification. The
+checker does not resend or update already posted messages, and the existing
+100-sale fetch window and delivery ledger remain in place. A payout API
+failure does not stop notifications for the other groups.
 
 ## Tests
 

@@ -44,6 +44,7 @@ jobs:
         env:
           PERSIST_STATE_TO_GIT: "1"
           ROBLOX_COOKIE: ${{ secrets.ROBLOX_COOKIE }}
+          ROBLOX_MASTER_COOKIE: ${{ secrets.ROBLOX_MASTER_COOKIE }}
           WEBHOOK_MOTION_WORKS: ${{ secrets.WEBHOOK_MOTION_WORKS }}
           WEBHOOK_EROSERIS: ${{ secrets.WEBHOOK_EROSERIS }}
           WEBHOOK_AMI_BERLOGA: ${{ secrets.WEBHOOK_AMI_BERLOGA }}
