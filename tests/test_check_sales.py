@@ -50,7 +50,7 @@ class DeliveryTests(unittest.TestCase):
     def process(self, state, transactions):
         return notifier.process_transactions(state, "/Background Check", CONFIG, transactions)
 
-    def test_background_recurring_split_does_not_report_retained_as_total(self):
+    def test_background_single_revenue_field_without_split_or_remainder(self):
         config = notifier.GROUPS["/Background Check"].copy()
         config["webhook"] = CONFIG["webhook"]
         self.assertEqual(notifier.process_transactions(
@@ -58,17 +58,13 @@ class DeliveryTests(unittest.TestCase):
             [transaction(currency={"amount": 0})]), 1)
         fields = self.post.call_args.kwargs["json"]["embeds"][0]["fields"]
         by_name = {f["name"]: f["value"] for f in fields}
-        self.assertEqual(by_name["Group retained"], "0 R$")
-        self.assertEqual(by_name["Total creator revenue"], "Not provided by group-sale API")
-        self.assertEqual(by_name["MasterSai (40%)"], "Actual payout not available")
-        self.assertEqual(by_name["Gashphul (60%)"], "Actual payout not available")
-        self.assertNotIn("Revenue", by_name)
+        self.assertEqual(by_name["Revenue"], "Pending verification")
+        self.assertEqual(set(by_name), {"Item", "Type", "Revenue", "Buyer"})
 
     def test_rounding_remainder_is_not_used_to_infer_total(self):
-        fields = notifier.revenue_fields({"revenue": 1}, {"MasterSai": 40, "Gashphul": 60})
-        by_name = {f["name"]: f["value"] for f in fields}
-        self.assertEqual(by_name["Group retained"], "1 R$")
-        self.assertEqual(by_name["Total creator revenue"], "Not provided by group-sale API")
+        for remainder in [0, 1, 20, None]:
+            fields = notifier.revenue_fields({"revenue": remainder}, True)
+            self.assertEqual(fields, [{"name": "Revenue", "value": "Pending verification", "inline": True}])
 
     def test_missing_amount_is_not_a_zero_sale(self):
         for currency in ({}, None, {"amount": None}, {"amount": "0"}, {"amount": True}):
