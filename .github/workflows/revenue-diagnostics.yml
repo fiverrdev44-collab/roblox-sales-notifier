@@ -1,0 +1,56 @@
+name: One-time background revenue API diagnostic
+on:
+  push:
+    branches: [fix/single-background-revenue]
+    paths: [".github/workflows/revenue-diagnostics.yml"]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: Inspect authorized API schema (no financial values or identifiers)
+        env:
+          ROBLOX_COOKIE: ${{ secrets.ROBLOX_COOKIE }}
+        run: |
+          python - <<'PY'
+          import os, requests
+          cookie=os.environ["ROBLOX_COOKIE"].strip().strip('"').strip("'")
+          if not cookie:
+              raise SystemExit("No configured Roblox cookie")
+          url="https://economy.roblox.com/v2/groups/852118640/transactions"
+          session=requests.Session()
+          session.cookies.set(".ROBLOSECURITY", cookie, domain=".roblox.com", secure=True)
+          def inspect(kind):
+              try:
+                  response=session.get(url, params={"transactionType":kind,"limit":100}, timeout=15, allow_redirects=False)
+                  print(kind, "HTTP status", response.status_code)
+                  if response.status_code != 200:
+                      return []
+                  rows=response.json().get("data", [])
+                  if not isinstance(rows,list):
+                      return []
+                  def paths(value, depth=0):
+                      if depth>3 or not isinstance(value,dict):
+                          return []
+                      return [key for key in value if key.isidentifier() and not key.startswith("_")]
+                  if rows and isinstance(rows[0],dict):
+                      print(kind, "top-level keys", sorted(paths(rows[0])))
+                      for field in ("currency", "details", "agent"):
+                          print(kind, field, "keys", sorted(paths(rows[0].get(field))))
+                  print(kind, "rows returned:", len(rows))
+                  return rows
+              except (requests.RequestException, ValueError, TypeError):
+                  print(kind,"diagnostic unavailable")
+                  return []
+          sales=inspect("Sale")
+          payouts=inspect("GroupPayout")
+          def tokens(rows):
+              return {row.get("purchaseToken") for row in rows if isinstance(row,dict) and isinstance(row.get("purchaseToken"),str) and row.get("purchaseToken")}
+          print("Shared purchase-token count", len(tokens(sales) & tokens(payouts)))
+          PY
