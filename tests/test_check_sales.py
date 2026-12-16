@@ -50,6 +50,41 @@ class DeliveryTests(unittest.TestCase):
     def process(self, state, transactions):
         return notifier.process_transactions(state, "/Background Check", CONFIG, transactions)
 
+    def test_background_recurring_split_does_not_report_retained_as_total(self):
+        config = notifier.GROUPS["/Background Check"].copy()
+        config["webhook"] = CONFIG["webhook"]
+        self.assertEqual(notifier.process_transactions(
+            ledger(), "/Background Check", config,
+            [transaction(currency={"amount": 0})]), 1)
+        fields = self.post.call_args.kwargs["json"]["embeds"][0]["fields"]
+        by_name = {f["name"]: f["value"] for f in fields}
+        self.assertEqual(by_name["Group retained"], "0 R$")
+        self.assertEqual(by_name["Total creator revenue"], "Not provided by group-sale API")
+        self.assertEqual(by_name["MasterSai (40%)"], "Actual payout not available")
+        self.assertEqual(by_name["Gashphul (60%)"], "Actual payout not available")
+        self.assertNotIn("Revenue", by_name)
+
+    def test_rounding_remainder_is_not_used_to_infer_total(self):
+        fields = notifier.revenue_fields({"revenue": 1}, {"MasterSai": 40, "Gashphul": 60})
+        by_name = {f["name"]: f["value"] for f in fields}
+        self.assertEqual(by_name["Group retained"], "1 R$")
+        self.assertEqual(by_name["Total creator revenue"], "Not provided by group-sale API")
+
+    def test_missing_amount_is_not_a_zero_sale(self):
+        for currency in ({}, None, {"amount": None}, {"amount": "0"}, {"amount": True}):
+            with self.subTest(currency=currency):
+                sale = notifier.parse_transaction(transaction(currency=currency))
+                fields = notifier.revenue_fields(sale)
+                self.assertEqual(fields[0]["value"], "Unavailable")
+
+    def test_ordinary_groups_still_report_revenue(self):
+        self.process(ledger(), [transaction()])
+        fields = self.post.call_args.kwargs["json"]["embeds"][0]["fields"]
+        by_name = {f["name"]: f["value"] for f in fields}
+        self.assertEqual(by_name["Revenue"], "60 R$")
+        self.assertNotIn("Group retained", by_name)
+
+
     def test_repeated_rows_and_next_run_post_once(self):
         state = ledger()
         self.assertEqual(self.process(state, [transaction(), transaction()]), 1)
