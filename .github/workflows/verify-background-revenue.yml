@@ -63,9 +63,13 @@ jobs:
                       print("Personal payout keys:", sorted(k for k in rows[0] if k.isidentifier()))
               return response
           requests.Session.get = observe
-          payouts = notifier.fetch_master_payouts(master_cookie, group, sales)
+          if identity_response.status_code != 200 or str(identity.get("displayName", "")).casefold() != "mastersai" or type(identity.get("id")) is not int or identity.get("id") == group_identity.get("id"):
+              raise SystemExit("Recipient identity could not be verified for diagnostic")
+          payouts = notifier.fetch_master_payouts(master_cookie, group, sales, expected_user_id=identity["id"])
           if payouts is None:
               raise SystemExit("MasterSai payout access failed")
+          if payouts:
+              print("Authenticated public Roblox user ID:", identity["id"])
           result = notifier.reconcile_revenues(sales, payouts, group)
           print("Combined revenue values reconciled:", len(result))
           print("Exact token-based totals:", sum(not text.startswith("≈") and "(rounding)" not in text for text in result.values()))
