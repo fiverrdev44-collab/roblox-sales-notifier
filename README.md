@@ -56,7 +56,8 @@ after Marketplace fees). Set the optional GitHub Actions secret
 account-level access: never post it in chat, commit it, or share it. Only use
 this secret if you trust the repo/workflow maintainers. The checker uses this
 session for read-only GET requests to the authenticated user's own history,
-validates the account name, and filters payouts by Background Check's group
+validates the live-confirmed immutable Roblox user ID 9531848678 (the
+MasterSai display name is not its unique username), and filters payouts by Background Check's group
 ID. No payout values, cookies, or payout records are written into this public
 repo or logged to Actions. Only the combined revenue goes to the existing
 Discord channel.
