@@ -33,6 +33,9 @@ GROUPS = {
     },
     "/Background Check": {
         "id": 852118640,
+        # Roblox reports only the group's retained remainder when recurring
+        # payouts are enabled. This split is informational, not a payout API.
+        "recurring_split": {"MasterSai": 40, "Gashphul": 60},
         "webhook": os.environ.get("WEBHOOK_BACKGROUND_CHECK", "").strip(),
         "gif": "https://i.imgur.com/0XCzCSl.png",
     },
@@ -213,14 +216,35 @@ def parse_transaction(txn: dict) -> dict:
         "token": token,
         "item_name": details.get("name", "Unknown Item"),
         "item_type": details.get("type", "Item"),
-        "revenue": (txn.get("currency", {}) or {}).get("amount", 0),
+        "revenue": (txn.get("currency", {}) or {}).get("amount"),
         "buyer": (txn.get("agent", {}) or {}).get("name", "Unknown"),
         "buyer_id": (txn.get("agent", {}) or {}).get("id"),
         "created": txn.get("created"),
         "is_pending": txn.get("isPending", False),
     }
 
-def post_to_discord(webhook_url: str, group_name: str, sale: dict, image_url: str = None, gif_url: str = None) -> None:
+def format_robux(amount) -> str:
+    # Missing/malformed amounts are unknown, never silently converted to zero.
+    return f"{amount:,} R$" if type(amount) is int and amount >= 0 else "Unavailable"
+
+
+def revenue_fields(sale: dict, recurring_split: dict = None) -> list:
+    amount = format_robux(sale.get("revenue"))
+    if not recurring_split:
+        return [{"name": "Revenue", "value": amount, "inline": True}]
+    return [
+        {"name": "Group retained", "value": amount, "inline": True},
+        {"name": "Total creator revenue",
+         "value": "Not provided by group-sale API", "inline": False},
+        *[
+            {"name": f"{name} ({percent}%)",
+             "value": "Actual payout not available", "inline": True}
+            for name, percent in recurring_split.items()
+        ],
+    ]
+
+
+def post_to_discord(webhook_url: str, group_name: str, sale: dict, image_url: str = None, gif_url: str = None, recurring_split: dict = None) -> None:
     if sale.get("buyer_id"):
         buyer_value = f"[{sale['buyer']}](https://www.roblox.com/users/{sale['buyer_id']}/profile)"
     else:
@@ -229,7 +253,7 @@ def post_to_discord(webhook_url: str, group_name: str, sale: dict, image_url: st
     fields = [
         {"name": "Item", "value": sale["item_name"], "inline": True},
         {"name": "Type", "value": sale["item_type"], "inline": True},
-        {"name": "Revenue", "value": f"{sale['revenue']} R$", "inline": True},
+        *revenue_fields(sale, recurring_split),
         {"name": "Buyer", "value": buyer_value, "inline": True},
     ]
 
@@ -307,7 +331,8 @@ def process_transactions(state: dict, group_name: str, cfg: dict, transactions: 
         }
         persist_state(state)
         try:
-            post_to_discord(cfg["webhook"], group_name, sale, cfg.get("image"), cfg.get("gif"))
+            post_to_discord(cfg["webhook"], group_name, sale, cfg.get("image"), cfg.get("gif"),
+                            cfg.get("recurring_split"))
         except DiscordRejected:
             # A definitive rejection did not create a message. Release for retry.
             group["tokens"].remove(token)
@@ -320,7 +345,8 @@ def process_transactions(state: dict, group_name: str, cfg: dict, transactions: 
         issues.pop(token)
         persist_state(state)
         posted += 1
-        print(f"[{group_name}] posted sale: {sale['item_name']} ({sale['revenue']} R$)")
+        label = "group retained" if cfg.get("recurring_split") else "revenue"
+        print(f"[{group_name}] posted sale: {sale['item_name']} ({label}: {format_robux(sale['revenue'])})")
         time.sleep(0.5)
     return posted
 
