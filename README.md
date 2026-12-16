@@ -42,6 +42,29 @@ reads the most recent 100 transactions per group; full historical backfill is
 outside this fix. The ledger keeps all tokens it has recorded, but cannot
 recover older tokens already evicted by the previous 500-token limit.
 
+## /Background Check recurring payouts
+
+MasterSai receives a configured 40% and Gashphul 60% in Roblox. The notifier
+does not change or initiate those payouts. Roblox's group-sale
+`currency.amount` is the group-retained amount after recurring payouts, which
+can legitimately be 0 or 1 Robux. See [Roblox staff's confirmation](https://devforum.roblox.com/t/revenue-shows-0-1-robux-per-sale-in-groups-sales/4616202/5).
+
+Background Check messages distinguish the retained amount, the configured
+percentages, and the unavailable pre-split creator revenue. They do not claim
+that either recipient earned zero, multiply a catalog price by an assumed
+commission, or guess a buyer's regional price. Other groups retain their
+normal revenue field. If the configured split changes on Roblox, update the
+informational split in `GROUPS`.
+
+For reconciliation, the creator's authorized Avatar Items analytics can
+report period/item-level revenue, and recipient-side My Transactions → Group
+Payouts can confirm released payouts. The personal transaction API only
+returns data for the authenticated user. Without a verified transaction-level
+link and payout amounts, do not assign those records to individual sales.
+The notifier currently authenticates with an existing maintenance account,
+not necessarily a payout recipient. Keep financial reconciliation data
+private; this repository is public. No new payout data is persisted here.
+
 ## Tests
 
 ```sh
