@@ -110,20 +110,20 @@ class RevenueReconciliationTests(unittest.TestCase):
 
     def test_fetch_only_authenticated_mastersai_and_matching_group(self):
         wrong = Mock()
-        wrong.get.return_value = response(200, name="cxj4ranzr3", id=123)
+        wrong.get.return_value = response(200, name="cxj4ranzr3", displayName="MasterSai", id=123)
         with patch.object(notifier.requests, "Session") as factory:
             factory.return_value.__enter__.return_value = wrong
             self.assertIsNone(notifier.fetch_master_payouts("example", int(GROUP_ID), []))
             self.assertEqual(wrong.get.call_count, 1)
         session = Mock()
         session.get.side_effect = [
-            response(200, name="MasterSai", id=456),
+            response(200, name="actual_unique_username", displayName="MasterSai", id=notifier.MASTER_PAYOUT_USER_ID),
             response(200, data=[payout(), payout(agent={"id": 42, "type": "Group"})], nextPageCursor=None),
         ]
         with patch.object(notifier.requests, "Session") as factory:
             factory.return_value.__enter__.return_value = session
             self.assertEqual(notifier.fetch_master_payouts("example", int(GROUP_ID), []), [payout()])
-            self.assertEqual(session.get.call_args.args[0], "https://economy.roblox.com/v2/users/456/transactions")
+            self.assertEqual(session.get.call_args.args[0], f"https://economy.roblox.com/v2/users/{notifier.MASTER_PAYOUT_USER_ID}/transactions")
             self.assertEqual(session.get.call_args.kwargs["params"]["transactionType"], "GroupPayout")
             self.assertFalse(session.get.call_args.kwargs["allow_redirects"])
 

@@ -42,6 +42,9 @@ GROUPS = {
     },
 }
 
+# Immutable user ID confirmed by the authenticated MasterSai payout history.
+MASTER_PAYOUT_USER_ID = 9531848678
+
 STATE_FILE = os.path.join(os.path.dirname(__file__), "last_seen.json")
 DEBUG = False
 ALERT_COOLDOWN_SECONDS = 6 * 3600  # Alert Discord at most once every 6 hours if cookie expired
@@ -260,9 +263,9 @@ def fetch_master_payouts(cookie: str, group_id: int, transactions: list):
                 print(f"[revenue] MasterSai authentication unavailable (HTTP {resp.status_code})")
                 return None
             identity = resp.json()
-            if (not isinstance(identity, dict) or str(identity.get("name", "")).casefold() != "mastersai"
-                    or type(identity.get("id")) is not int or identity["id"] <= 0):
-                print("[revenue] Payout credential does not identify MasterSai; ignoring it")
+            if (not isinstance(identity, dict) or type(identity.get("id")) is not int
+                    or identity["id"] != MASTER_PAYOUT_USER_ID):
+                print("[revenue] Payout credential does not match the verified MasterSai user ID; ignoring it")
                 return None
             url = f"https://economy.roblox.com/v2/users/{identity['id']}/transactions"
             times = [transaction_time(t.get("created")) for t in transactions if isinstance(t, dict)]
