@@ -1,0 +1,71 @@
+name: Verify live Background Check revenue (read-only)
+on:
+  push:
+    branches: [verify/live-background-revenue]
+    paths: [".github/workflows/verify-background-revenue.yml"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: Verify personal payout matching without sending notifications
+        env:
+          ROBLOX_COOKIE: ${{ secrets.ROBLOX_COOKIE }}
+          ROBLOX_MASTER_COOKIE: ${{ secrets.ROBLOX_MASTER_COOKIE }}
+        run: |
+          python - <<'PY'
+          import os
+          from scripts import check_sales as notifier
+          import requests
+          group = notifier.GROUPS["/Background Check"]["id"]
+          master_cookie = os.environ["ROBLOX_MASTER_COOKIE"].strip()
+          if not master_cookie:
+              raise SystemExit("MasterSai secret not present")
+          group_cookie = os.environ["ROBLOX_COOKIE"].strip().strip('"').strip("'")
+          with requests.Session() as s:
+              s.cookies.set(".ROBLOSECURITY", group_cookie, domain=".roblox.com", secure=True)
+              sales = notifier.fetch_transactions(s, group)
+          print("Group sale records retrieved:", len(sales))
+          original = requests.Session.get
+          def observe(self, url, *args, **kwargs):
+              response = original(self, url, *args, **kwargs)
+              if url.startswith("https://economy.roblox.com/v2/users/") and response.status_code == 200:
+                  rows = response.json().get("data", [])
+                  rows = [r for r in rows if isinstance(r, dict)]
+                  group_rows = [r for r in rows if isinstance(r.get("agent"), dict) and str(r["agent"].get("id")) == str(group)]
+                  print("Payout API rows:", len(rows))
+                  print("Matching group ID:", len(group_rows))
+                  print("Group agent type accepted:", sum(str(r["agent"].get("type", "")).casefold() in ("group", "community") for r in group_rows))
+                  print("Group records pending:", sum(r.get("isPending") is True for r in group_rows))
+                  print("Group records with purchase token:", sum(bool(notifier.purchase_token(r)) for r in group_rows))
+                  if group_rows:
+                      print("Group payout keys:", sorted(k for k in group_rows[0] if k.isidentifier()))
+                  if rows and not group_rows:
+                      print("Personal payout keys:", sorted(k for k in rows[0] if k.isidentifier()))
+              return response
+          requests.Session.get = observe
+          payouts = notifier.fetch_master_payouts(master_cookie, group, sales)
+          if payouts is None:
+              raise SystemExit("MasterSai payout access failed")
+          result = notifier.reconcile_revenues(sales, payouts, group)
+          print("Combined revenue values reconciled:", len(result))
+          print("Exact token-based totals:", sum(not text.startswith("≈") and "(rounding)" not in text for text in result.values()))
+          print("Unique pending timestamp totals:", sum(text.startswith("≈") for text in result.values()))
+          print("Rounding ranges:", sum("(rounding)" in text for text in result.values()))
+          if not result:
+              sale_times = [notifier.transaction_time(r.get("created")) for r in sales if r.get("isPending") is True]
+              payout_times = [notifier.transaction_time(r.get("created")) for r in payouts if r.get("isPending") is True]
+              sale_times = [x for x in sale_times if x is not None]
+              payout_times = [x for x in payout_times if x is not None]
+              if sale_times and payout_times:
+                  closest = min(abs((p-s).total_seconds()) for p in payout_times for s in sale_times)
+                  print("Nearest pending timestamp distance (seconds):", round(closest, 3))
+              raise SystemExit("No recent sales could be reconciled with the current matching rules")
+          PY
