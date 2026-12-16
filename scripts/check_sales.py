@@ -242,7 +242,7 @@ def payout_from_group(row, group_id):
             and robux_amount(row) is not None)
 
 
-def fetch_master_payouts(cookie: str, group_id: int, transactions: list):
+def fetch_master_payouts(cookie: str, group_id: int, transactions: list, expected_user_id=None):
     """Read only the authenticated MasterSai's own community payout records."""
     if not cookie:
         return None
@@ -260,8 +260,9 @@ def fetch_master_payouts(cookie: str, group_id: int, transactions: list):
                 print(f"[revenue] MasterSai authentication unavailable (HTTP {resp.status_code})")
                 return None
             identity = resp.json()
-            if (not isinstance(identity, dict) or str(identity.get("name", "")).casefold() != "mastersai"
-                    or type(identity.get("id")) is not int or identity["id"] <= 0):
+            if (not isinstance(identity, dict) or type(identity.get("id")) is not int or identity["id"] <= 0
+                    or (identity.get("id") != expected_user_id if expected_user_id is not None
+                        else str(identity.get("name", "")).casefold() != "mastersai")):
                 print("[revenue] Payout credential does not identify MasterSai; ignoring it")
                 return None
             url = f"https://economy.roblox.com/v2/users/{identity['id']}/transactions"
