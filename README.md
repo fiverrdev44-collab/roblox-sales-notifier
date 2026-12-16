@@ -49,12 +49,12 @@ does not change or initiate those payouts. Roblox's group-sale
 `currency.amount` is the group-retained amount after recurring payouts, which
 can legitimately be 0 or 1 Robux. See [Roblox staff's confirmation](https://devforum.roblox.com/t/revenue-shows-0-1-robux-per-sale-in-groups-sales/4616202/5).
 
-Background Check messages distinguish the retained amount, the configured
-percentages, and the unavailable pre-split creator revenue. They do not claim
-that either recipient earned zero, multiply a catalog price by an assumed
-commission, or guess a buyer's regional price. Other groups retain their
-normal revenue field. If the configured split changes on Roblox, update the
-informational split in `GROUPS`.
+Background Check messages show one Revenue field, representing the combined
+creator earnings, not the split or group-retained remainder. Until a
+verified pre-split amount is available, that field says Pending verification.
+No catalog price or assumed regional rate is used to invent revenue.
+Other groups retain their normal revenue field. If recurring payouts are
+disabled, remove the `recurring_payouts` flag from that group's configuration.
 
 For reconciliation, the creator's authorized Avatar Items analytics can
 report period/item-level revenue, and recipient-side My Transactions → Group
