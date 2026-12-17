@@ -1012,13 +1012,7 @@
       "97caa17d-842d-4d13-a30f-ae64be2fe1ab"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "754e7293-9562-4384-b1e5-8f94d8ccf0e5": {
-        "status": "unconfirmed",
-        "created": "2026-12-17T01:11:29.958Z",
-        "attempt_id": "2637237cb3544452979605c73d757fed"
-      }
-    }
+    "delivery_issues": {}
   },
   "_meta": {
     "last_auth_alert": 1792851021.003608
