@@ -1278,12 +1278,6 @@
       "d0b1fc0c-7c0b-48a3-92a5-61fdfb9f951f"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "ef03ea14-0f93-49d5-8fda-8be1ab7375c6": {
-        "status": "unconfirmed",
-        "created": "2026-12-18T01:03:38.104Z",
-        "attempt_id": "1ad767647a354454b0169f8f2a956f3f"
-      }
-    }
+    "delivery_issues": {}
   }
 }
