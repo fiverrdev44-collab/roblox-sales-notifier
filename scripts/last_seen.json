@@ -1518,12 +1518,6 @@
       "d0b1fc0c-7c0b-48a3-92a5-61fdfb9f951f"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "840c44da-af08-4acc-8ffd-fe65b67fc0fb": {
-        "status": "unconfirmed",
-        "created": "2026-12-26T17:14:37.541Z",
-        "attempt_id": "b1c7b461a86e489e9791df7678692cca"
-      }
-    }
+    "delivery_issues": {}
   }
 }
