@@ -1000,6 +1000,7 @@
   },
   "470988244": {
     "tokens": [
+      "915dd2d1-00e7-4f8a-a60f-ec42eaad15e8",
       "5374cdd3-fc15-4390-834f-544bbbd65e9a",
       "1de2fac5-92d6-45d0-928b-35d029532430",
       "31cee1ec-d7d6-4a38-80d0-b0da80b104e9",
@@ -1067,7 +1068,13 @@
       "97caa17d-842d-4d13-a30f-ae64be2fe1ab"
     ],
     "seeded": true,
-    "delivery_issues": {}
+    "delivery_issues": {
+      "915dd2d1-00e7-4f8a-a60f-ec42eaad15e8": {
+        "status": "unconfirmed",
+        "created": "2026-12-26T18:17:44.697Z",
+        "attempt_id": "30ce9eb796854c2d9147f5765f33c8ef"
+      }
+    }
   },
   "_meta": {
     "last_auth_alert": 1792851021.003608
