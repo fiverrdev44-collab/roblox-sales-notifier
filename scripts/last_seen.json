@@ -1534,12 +1534,6 @@
       "d0b1fc0c-7c0b-48a3-92a5-61fdfb9f951f"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "be12e2cf-4b5f-4a7b-9f23-2b7c2d479f22": {
-        "status": "unconfirmed",
-        "created": "2026-12-26T22:25:11.35Z",
-        "attempt_id": "3ba2bd9958644e2c8cdf87c8c7cd8772"
-      }
-    }
+    "delivery_issues": {}
   }
 }
