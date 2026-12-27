@@ -692,13 +692,7 @@
       "3e4c6812-f149-4923-8680-ec32fc0b6488"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "40dcdf80-8817-4ebf-817b-55f322dcf898": {
-        "status": "unconfirmed",
-        "created": "2026-12-27T19:18:15.287Z",
-        "attempt_id": "f18f370d42ad4b5ab92c881ede4157ed"
-      }
-    }
+    "delivery_issues": {}
   },
   "376787388": {
     "tokens": [
