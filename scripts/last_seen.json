@@ -715,13 +715,7 @@
       "3e4c6812-f149-4923-8680-ec32fc0b6488"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "b59180c5-d397-4b8b-b9d6-7b0427b5ec3a": {
-        "status": "unconfirmed",
-        "created": "2026-12-30T03:36:34.668Z",
-        "attempt_id": "075544d6a7da4ac78b7a0da4b7bc1d58"
-      }
-    }
+    "delivery_issues": {}
   },
   "376787388": {
     "tokens": [
