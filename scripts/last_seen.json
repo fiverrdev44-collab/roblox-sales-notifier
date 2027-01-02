@@ -1800,12 +1800,6 @@
       "d0b1fc0c-7c0b-48a3-92a5-61fdfb9f951f"
     ],
     "seeded": true,
-    "delivery_issues": {
-      "73dbd65c-809b-4427-a951-711eb20b6596": {
-        "status": "unconfirmed",
-        "created": "2027-01-02T04:56:33.266Z",
-        "attempt_id": "e72b7fc3888c41d28ef65ba1c494a761"
-      }
-    }
+    "delivery_issues": {}
   }
 }
